@@ -6,7 +6,7 @@ export const config = {
   nodeEnv: process.env.NODE_ENV || 'development',
   jwt: {
     secret: process.env.JWT_SECRET || 'fallback-secret-change-me',
-    expiresIn: process.env.JWT_EXPIRES_IN || '7d',
+    expiresIn: process.env.JWT_EXPIRES_IN || '3650d',
   },
   driverSharedSecret: process.env.DRIVER_SHARED_SECRET || 'tikovia-driver-secure-key-2026-change-me',
   cors: {

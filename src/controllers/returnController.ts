@@ -6,25 +6,25 @@ import { memoryCache } from '../utils/cache';
 import { config } from '../config';
 
 const returnItemSchema = z.object({
-  productId: z.number().int(),
-  quantity: z.number().min(0.001),
-  price: z.number().min(0),
+  productId: z.coerce.number().int().positive('Mã sản phẩm không hợp lệ'),
+  quantity: z.coerce.number().min(0.001, 'Số lượng trả phải lớn hơn 0'),
+  price: z.coerce.number().min(0, 'Giá trả lại không được âm'),
 });
 
 const createReturnSchema = z.object({
   code: z.string().optional().nullable(),
-  orderId: z.number().int().optional().nullable(),
-  customerId: z.number().int().optional().nullable(),
+  orderId: z.coerce.number().int().optional().nullable(),
+  customerId: z.coerce.number().int().optional().nullable(),
   items: z.array(returnItemSchema).min(1, 'Đơn trả hàng phải có ít nhất 1 sản phẩm'),
   reason: z.string().optional().nullable(),
   createdAt: z.string().optional().nullable(),
-  discount: z.number().min(0).default(0), // Phí trả hàng (khách chịu)
-  paid: z.number().min(0).default(0), // Tiền thực tế trả khách
+  discount: z.coerce.number().min(0).default(0), // Phí trả hàng (khách chịu)
+  paid: z.coerce.number().min(0).default(0), // Tiền thực tế trả khách
 });
 
 function parseExcelDate(val: any): Date | null {
   if (!val) return null;
-  if (val instanceof Date) return isNaN(val.getTime()) ? null : new Date(val.getTime() - (7 * 3600 * 1000));
+  if (val instanceof Date) return isNaN(val.getTime()) ? null : val;
   
   if (typeof val === 'number') {
     const ms = Math.round((val - 25569) * 86400 * 1000) - (7 * 3600 * 1000);
@@ -34,6 +34,11 @@ function parseExcelDate(val: any): Date | null {
   
   const str = String(val).trim();
   if (!str) return null;
+
+  if (str.includes('T') || str.includes('Z')) {
+    const isoDate = new Date(str);
+    if (!isNaN(isoDate.getTime())) return isoDate;
+  }
 
   const parts = str.split(' ');
   const datePart = parts[0];
@@ -115,6 +120,7 @@ export const returnController = {
           include: {
             customer: { select: { id: true, code: true, name: true, phone: true } },
             order: { select: { id: true, code: true, user: { select: { fullName: true } } } },
+            items: { include: { product: { select: { id: true, sku: true, name: true, unit: true } } } },
             _count: { select: { items: true } },
           },
           skip: (page - 1) * limit,
@@ -231,15 +237,17 @@ export const returnController = {
           }
         });
 
-        // Hoàn lại kho
-        await Promise.all(
-          body.items.map(item =>
-            tx.product.update({
-              where: { id: item.productId },
-              data: { stock: { increment: item.quantity } },
-            })
-          )
-        );
+        // Hoàn lại kho (gom tổng số lượng theo từng productId để tránh xung đột khóa khi đơn có nhiều dòng cân cùng 1 mã sản phẩm)
+        const stockByProduct = new Map<number, number>();
+        for (const item of body.items) {
+          stockByProduct.set(item.productId, (stockByProduct.get(item.productId) || 0) + item.quantity);
+        }
+        for (const [productId, totalQty] of stockByProduct.entries()) {
+          await tx.product.update({
+            where: { id: productId },
+            data: { stock: { increment: totalQty } },
+          });
+        }
 
         // Cập nhật chi tiêu & nợ khách hàng
         if (body.customerId) {
@@ -292,7 +300,7 @@ export const returnController = {
         return newReturn;
       });
 
-      memoryCache.clearPattern(`tenant:${tenantId}:products`);
+      memoryCache.clearPattern(`tenant:${tenantId}:`);
       res.status(201).json(returnDoc);
     } catch (error) {
       next(error);
@@ -350,15 +358,17 @@ export const returnController = {
           data: { status: 'CANCELLED' },
         });
         
-        // Hoàn lại kho (phiếu trả bị hủy nên phải trừ lại kho sản phẩm)
-        await Promise.all(
-          ret.items.map(item =>
-            tx.product.update({
-              where: { id: item.productId },
-              data: { stock: { decrement: item.quantity } },
-            })
-          )
-        );
+        // Hoàn lại kho (phiếu trả bị hủy nên phải trừ lại kho sản phẩm, gom theo productId)
+        const stockByProduct = new Map<number, number>();
+        for (const item of ret.items) {
+          stockByProduct.set(item.productId, (stockByProduct.get(item.productId) || 0) + Number(item.quantity));
+        }
+        for (const [productId, totalQty] of stockByProduct.entries()) {
+          await tx.product.update({
+            where: { id: productId },
+            data: { stock: { decrement: totalQty } },
+          });
+        }
         
         // Revert customer spent & debt
         if (ret.customerId) {
@@ -388,7 +398,7 @@ export const returnController = {
         });
       });
       
-      memoryCache.clearPattern(`tenant:${tenantId}:products`);
+      memoryCache.clearPattern(`tenant:${tenantId}:`);
       res.json({ message: 'Đã hủy phiếu trả hàng thành công' });
     } catch (error) {
       next(error);

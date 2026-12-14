@@ -9,9 +9,9 @@
 - **Dự án**: Hệ thống Quản lý Bán hàng, Khách hàng, Sổ quỹ & Báo cáo Tài chính **Tiko BizPOS** (mô phỏng chuẩn 100% KiotViet).
 - **Cấu trúc Thư mục Codebase**:
   - 🖥️ **Frontend React (Vite/Tailwind)**: `d:\Mẫn\demo web kioviet\kiotviet-react`
-    - Repository Git: `https://github.com/manduong1502/Tikovia_bizpos.git` (Nhánh: `main`)
+    - Repository Git: `https://github.com/bone7194-ai/Tikovia_bizpos.git` (Nhánh: `main`)
   - ⚙️ **Backend Node/Express (TypeScript/Prisma)**: `d:\Mẫn\demo web kioviet\kiotviet-backend`
-    - Repository Git: `https://github.com/manduong1502/Tikovia_bizpos_backend.git` (Nhánh: `main`)
+    - Repository Git: `https://github.com/bone7194-ai/Tikovia_bizpos_backend.git` (Nhánh: `main`)
 - **Tài khoản KiotViet Gốc (Read-Only dùng để so sánh số liệu)**:
   - 🔗 URL: `https://thucphamtichdaiviet.kiotviet.vn/man/#/FinancialReport`
   - 👤 Username: `tichdaiviet`

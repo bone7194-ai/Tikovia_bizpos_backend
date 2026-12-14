@@ -1,7 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import prisma from '../config/database';
 import bcrypt from 'bcryptjs';
-import { AuthRequest } from '../middlewares/auth';
+import { AuthRequest, clearAuthUserCache } from '../middlewares/auth';
 
 export const userController = {
   getAll: async (req: AuthRequest, res: Response, next: NextFunction) => {
@@ -21,7 +21,7 @@ export const userController = {
           _count: {
             select: {
               trustedDevices: {
-                where: { isActive: true, trustedUntil: { gt: new Date() } }
+                where: { isActive: true }
               }
             }
           }
@@ -137,6 +137,7 @@ export const userController = {
           isActive: true,
         },
       });
+      clearAuthUserCache(userId);
       res.json(user);
     } catch (error) {
       next(error);
@@ -160,6 +161,7 @@ export const userController = {
       await prisma.user.delete({
         where: { id: userId },
       });
+      clearAuthUserCache(userId);
 
       res.json({ success: true, message: 'Đã xóa nhân viên thành công' });
     } catch (error) {
@@ -186,6 +188,7 @@ export const userController = {
         data: { isActive: !user.isActive },
         select: { id: true, username: true, isActive: true },
       });
+      clearAuthUserCache(user.id);
       res.json(updated);
     } catch (error) {
       next(error);

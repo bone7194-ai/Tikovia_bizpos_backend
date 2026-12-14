@@ -73,6 +73,7 @@ router.post('/users', authenticate, authorize('ADMIN'), userController.create);
 router.put('/users/:id', authenticate, authorize('ADMIN'), userController.update);
 router.delete('/users/:id', authenticate, authorize('ADMIN'), userController.delete);
 router.patch('/users/:id/toggle', authenticate, authorize('ADMIN'), userController.toggleActive);
+router.patch('/users/:id/toggle-active', authenticate, authorize('ADMIN'), userController.toggleActive);
 router.get('/users/:id/devices', authenticate, authorize('ADMIN'), userController.getUserDevices);
 router.delete('/users/:id/devices/:deviceId', authenticate, authorize('ADMIN'), userController.revokeUserDevice);
 
@@ -88,18 +89,18 @@ router.delete('/purchase-orders/:id', authenticate, authorize('ADMIN', 'MANAGER'
 // ─── Purchase Returns (Trả hàng nhập) ───
 router.get('/purchase-returns', authenticate, purchaseReturnController.getAll);
 router.get('/purchase-returns/:id', authenticate, purchaseReturnController.getById);
-router.post('/purchase-returns', authenticate, authorize('ADMIN', 'MANAGER'), purchaseReturnController.create);
-router.put('/purchase-returns/:id', authenticate, authorize('ADMIN', 'MANAGER'), purchaseReturnController.update);
-router.put('/purchase-returns/:id/cancel', authenticate, authorize('ADMIN', 'MANAGER'), purchaseReturnController.cancel);
-router.delete('/purchase-returns/:id', authenticate, authorize('ADMIN', 'MANAGER'), purchaseReturnController.delete);
+router.post('/purchase-returns', authenticate, authorize('ADMIN', 'MANAGER', 'ACCOUNTANT', 'STAFF'), purchaseReturnController.create);
+router.put('/purchase-returns/:id', authenticate, authorize('ADMIN', 'MANAGER', 'ACCOUNTANT', 'STAFF'), purchaseReturnController.update);
+router.put('/purchase-returns/:id/cancel', authenticate, authorize('ADMIN', 'MANAGER', 'ACCOUNTANT', 'STAFF'), purchaseReturnController.cancel);
+router.delete('/purchase-returns/:id', authenticate, authorize('ADMIN', 'MANAGER', 'ACCOUNTANT', 'STAFF'), purchaseReturnController.delete);
 
 // ─── Returns (Trả hàng bán) ───
 router.get('/returns', authenticate, returnController.getAll);
 router.get('/returns/:id', authenticate, returnController.getById);
-router.post('/returns', authenticate, authorize('ADMIN', 'MANAGER', 'STAFF', 'CASHIER'), returnController.create);
-router.put('/returns/:id', authenticate, authorize('ADMIN', 'MANAGER', 'STAFF', 'CASHIER'), returnController.update);
-router.put('/returns/:id/cancel', authenticate, authorize('ADMIN', 'MANAGER', 'STAFF', 'CASHIER'), returnController.cancel);
-router.delete('/returns/:id', authenticate, authorize('ADMIN', 'MANAGER', 'STAFF', 'CASHIER'), returnController.cancel);
+router.post('/returns', authenticate, authorize('ADMIN', 'MANAGER', 'STAFF', 'CASHIER', 'ACCOUNTANT'), returnController.create);
+router.put('/returns/:id', authenticate, authorize('ADMIN', 'MANAGER', 'STAFF', 'CASHIER', 'ACCOUNTANT'), returnController.update);
+router.put('/returns/:id/cancel', authenticate, authorize('ADMIN', 'MANAGER', 'STAFF', 'CASHIER', 'ACCOUNTANT'), returnController.cancel);
+router.delete('/returns/:id', authenticate, authorize('ADMIN', 'MANAGER', 'STAFF', 'CASHIER', 'ACCOUNTANT'), returnController.cancel);
 
 // ─── Inventory Checks (Kiểm kho) ───
 router.get('/inventory-checks', authenticate, inventoryCheckController.getAll);

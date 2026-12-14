@@ -6,20 +6,20 @@ import { memoryCache } from '../utils/cache';
 import { config } from '../config';
 
 const purchaseReturnItemSchema = z.object({
-  productId: z.number().int(),
-  quantity: z.number().min(0.01),
+  productId: z.coerce.number().int().positive('Mã sản phẩm không hợp lệ'),
+  quantity: z.coerce.number().min(0.001, 'Số lượng trả phải lớn hơn 0'),
   unit: z.string().default('Cái'),
-  price: z.number().min(0),
-  returnPrice: z.number().min(0),
+  price: z.coerce.number().min(0),
+  returnPrice: z.coerce.number().min(0),
   note: z.string().optional().nullable(),
 });
 
 const createPurchaseReturnSchema = z.object({
-  purchaseOrderId: z.number().int().optional().nullable(),
-  supplierId: z.number().int(),
+  purchaseOrderId: z.coerce.number().int().optional().nullable(),
+  supplierId: z.coerce.number().int(),
   items: z.array(purchaseReturnItemSchema).min(1, 'Đơn trả hàng phải có ít nhất 1 sản phẩm'),
-  paid: z.number().min(0).default(0), // Tiền NCC trả
-  discount: z.number().min(0).default(0), // Giảm giá
+  paid: z.coerce.number().min(0).default(0), // Tiền NCC trả
+  discount: z.coerce.number().min(0).default(0), // Giảm giá
   note: z.string().optional().nullable(),
   status: z.enum(['PENDING', 'COMPLETED']).default('COMPLETED'),
   receivedBy: z.string().optional().nullable(),
@@ -171,14 +171,16 @@ export const purchaseReturnController = {
         });
 
         if (body.status === 'COMPLETED') {
-          await Promise.all(
-            body.items.map(item =>
-              tx.product.update({
-                where: { id: item.productId },
-                data: { stock: { decrement: item.quantity } },
-              })
-            )
-          );
+          const stockByProduct = new Map<number, number>();
+          for (const item of body.items) {
+            stockByProduct.set(item.productId, (stockByProduct.get(item.productId) || 0) + item.quantity);
+          }
+          for (const [productId, totalQty] of stockByProduct.entries()) {
+            await tx.product.update({
+              where: { id: productId },
+              data: { stock: { decrement: totalQty } },
+            });
+          }
 
           const netReturn = total - body.discount;
           const debtReduction = netReturn - body.paid;
@@ -218,7 +220,7 @@ export const purchaseReturnController = {
         return newPR;
       });
 
-      memoryCache.clearPattern(`tenant:${tenantId}:products`);
+      memoryCache.clearPattern(`tenant:${tenantId}:`);
       res.status(201).json(pr);
     } catch (error) {
       next(error);
@@ -277,15 +279,17 @@ export const purchaseReturnController = {
         });
 
         if (pr.status === 'COMPLETED') {
-          // 1. Revert stock changes (increment stock since return decremented it)
-          await Promise.all(
-            pr.items.map(item =>
-              tx.product.update({
-                where: { id: item.productId },
-                data: { stock: { increment: item.quantity } },
-              })
-            )
-          );
+          // 1. Revert stock changes (increment stock since return decremented it, grouped by productId)
+          const stockByProduct = new Map<number, number>();
+          for (const item of pr.items) {
+            stockByProduct.set(item.productId, (stockByProduct.get(item.productId) || 0) + Number(item.quantity));
+          }
+          for (const [productId, totalQty] of stockByProduct.entries()) {
+            await tx.product.update({
+              where: { id: productId },
+              data: { stock: { increment: totalQty } },
+            });
+          }
 
           // 2. Revert supplier debt (increment supplier debt since return decremented it)
           const netReturn = Number(pr.total) - Number(pr.discount);
@@ -314,7 +318,7 @@ export const purchaseReturnController = {
         }
       });
 
-      memoryCache.clearPattern(`tenant:${tenantId}:products`);
+      memoryCache.clearPattern(`tenant:${tenantId}:`);
       res.json({ message: 'Đã hủy phiếu trả hàng nhập thành công' });
     } catch (error) {
       next(error);

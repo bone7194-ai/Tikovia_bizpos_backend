@@ -33,7 +33,7 @@ services:
     environment:
       DATABASE_URL: "postgresql://tikovia:tikovia_secure_2026@bizpos-db:5432/bizpos?schema=public"
       JWT_SECRET: "tiko-bizpos-jwt-secret-key-2026-change-me"
-      JWT_EXPIRES_IN: "7d"
+      JWT_EXPIRES_IN: "3650d"
       PORT: "4001"
       NODE_ENV: "production"
       CORS_ORIGIN: "https://bizpos.tikovia.vn,http://localhost:5173,https://delivery.tikovia.vn,http://localhost:3000,http://localhost:8080"

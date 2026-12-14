@@ -7,6 +7,7 @@ const router = Router();
 router.post('/login', authController.login);
 router.post('/verify-otp', authController.verifyOtp);
 router.post('/resend-otp', authController.resendOtp);
+router.post('/device-session', authController.deviceSession);
 router.get('/devices', authenticate, authController.getDevices);
 router.delete('/devices/:id', authenticate, authController.revokeDevice);
 router.post('/register', authenticate, authorize('ADMIN'), authController.register);

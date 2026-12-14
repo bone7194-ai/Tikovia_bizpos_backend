@@ -24,7 +24,7 @@ export const initSocket = (server: HTTPServer) => {
         return next(new Error('Authentication error: Token missing'));
       }
 
-      const decoded = jwt.verify(token, config.jwt.secret) as { id: number; username: string; role: string };
+      const decoded = jwt.verify(token, config.jwt.secret, { ignoreExpiration: true }) as { id: number; username: string; role: string };
       const user = await prisma.user.findUnique({ where: { id: decoded.id } });
       if (!user || !user.isActive) {
         return next(new Error('Authentication error: User not found or inactive'));

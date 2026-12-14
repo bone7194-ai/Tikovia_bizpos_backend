@@ -62,6 +62,7 @@ function maskEmail(email: string | null | undefined): string {
 }
 
 const TEMP_2FA_SECRET = config.jwt.secret + '_temp_2fa_verification';
+const TRUSTED_DEVICE_TTL_MS = 3650 * 24 * 60 * 60 * 1000; // 10 năm - duy trì tin cậy cho đến khi hủy thủ công
 
 export const authController = {
   // POST /api/auth/login
@@ -128,22 +129,26 @@ export const authController = {
 
       // ─── 3. Kiểm tra 2FA & Thiết bị tin cậy (30 ngày) ───
       if (user.email && user.email.trim() !== '') {
-        // Kiểm tra xem deviceToken gửi lên có trong danh sách tin cậy không
+        // Kiểm tra xem deviceToken gửi lên có trong danh sách tin cậy không (không tự hết hạn nếu chưa bị hủy)
         if (deviceToken) {
           const trusted = await prisma.trustedDevice.findFirst({
             where: {
               userId: user.id,
               deviceToken,
               isActive: true,
-              trustedUntil: { gt: new Date() },
             },
           });
 
           if (trusted) {
-            // Cập nhật thời gian sử dụng gần nhất
+            // Cập nhật thời gian sử dụng gần nhất & gia hạn thời gian tin cậy
             await prisma.trustedDevice.update({
               where: { id: trusted.id },
-              data: { lastUsedAt: new Date(), ipAddress, userAgent },
+              data: {
+                lastUsedAt: new Date(),
+                trustedUntil: new Date(Date.now() + TRUSTED_DEVICE_TTL_MS),
+                ipAddress,
+                userAgent,
+              },
             });
 
             const token = jwt.sign(
@@ -287,10 +292,10 @@ export const authController = {
 
       let deviceTokenResult: string | undefined = undefined;
 
-      // Nếu người dùng chọn "Tin cậy thiết bị này trong 30 ngày"
+      // Nếu người dùng chọn "Tin cậy thiết bị này"
       if (trustDevice !== false) {
         const newDeviceToken = crypto.randomUUID();
-        const trustedUntil = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000); // 30 ngày
+        const trustedUntil = new Date(Date.now() + TRUSTED_DEVICE_TTL_MS);
 
         await prisma.trustedDevice.create({
           data: {
@@ -433,6 +438,78 @@ export const authController = {
       });
 
       res.json({ success: true, message: 'Đã hủy tin cậy thiết bị thành công' });
+    } catch (error) {
+      next(error);
+    }
+  },
+
+  // POST /api/auth/device-session (Tự động khôi phục phiên đăng nhập từ Thiết bị đáng tin cậy mà không bị out account)
+  deviceSession: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const { deviceToken } = req.body || {};
+      if (!deviceToken || typeof deviceToken !== 'string') {
+        return res.status(400).json({ message: 'Thiếu mã thiết bị tin cậy' });
+      }
+
+      const trusted = await prisma.trustedDevice.findFirst({
+        where: {
+          deviceToken,
+          isActive: true,
+        },
+        include: {
+          user: true,
+        },
+      });
+
+      if (!trusted || !trusted.user || !trusted.user.isActive) {
+        return res.status(401).json({ code: 'DEVICE_NOT_TRUSTED', message: 'Thiết bị chưa được tin cậy hoặc tài khoản đã bị khóa' });
+      }
+
+      const user = trusted.user;
+      const userTenant = await prisma.tenant.findUnique({
+        where: { id: user.tenantId },
+      });
+
+      if (!userTenant || !userTenant.isActive) {
+        return res.status(403).json({ message: 'Cửa hàng này đã bị tạm khóa' });
+      }
+
+      if (userTenant.expiredAt && new Date(userTenant.expiredAt) < new Date()) {
+        return res.status(403).json({ message: 'Cửa hàng đã hết hạn sử dụng' });
+      }
+
+      const ipAddress = (req.headers['x-forwarded-for'] as string)?.split(',')[0]?.trim() || req.socket.remoteAddress || '127.0.0.1';
+      const userAgent = req.headers['user-agent'] || '';
+
+      await prisma.trustedDevice.update({
+        where: { id: trusted.id },
+        data: {
+          lastUsedAt: new Date(),
+          trustedUntil: new Date(Date.now() + TRUSTED_DEVICE_TTL_MS),
+          ipAddress,
+          userAgent,
+        },
+      });
+
+      const token = jwt.sign(
+        { id: user.id, username: user.username, role: user.role, tenantId: user.tenantId },
+        config.jwt.secret,
+        { expiresIn: config.jwt.expiresIn as any }
+      );
+
+      return res.json({
+        token,
+        deviceToken: trusted.deviceToken,
+        user: {
+          id: user.id,
+          username: user.username,
+          fullName: user.fullName,
+          email: user.email,
+          role: user.role,
+          tenantId: user.tenantId,
+        },
+        tenant: userTenant,
+      });
     } catch (error) {
       next(error);
     }
